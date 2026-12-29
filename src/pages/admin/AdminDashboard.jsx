@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import MenuSPP from "./MenuSPP";
+import MenuPendaftaran from "./MenuPendaftaran";
 import QRCode from "qrcode";
 import {
   Calendar,
@@ -27,6 +28,7 @@ import {
   Check,
   Ban,
   AlertCircle,
+  UserPlus,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { supabase } from "../../supabase/client";
@@ -59,6 +61,7 @@ export default function AdminDashboard({ onLogout }) {
   const navigation = [
     { id: "presensi", label: "Presensi Guru", icon: <Users className="w-5 h-5" /> },
     { id: "spp", label: "Pembayaran SPP", icon: <CreditCard className="w-5 h-5" /> },
+    { id: "pendaftaran", label: "Pendaftaran Siswa", icon: <UserPlus className="w-5 h-5" /> },
     { id: "cuti", label: "Permohonan Cuti", icon: <FileText className="w-5 h-5" /> },
     { id: "pegawai", label: "Manajemen Pegawai", icon: <UserCog className="w-5 h-5" /> },
   ];
@@ -163,6 +166,7 @@ export default function AdminDashboard({ onLogout }) {
         <main className="flex-1 overflow-x-hidden overflow-y-auto bg-gray-50 p-4 sm:p-6 lg:p-8">
           {activeMenu === "presensi" && <MenuPresensi />}
           {activeMenu === "spp" && <MenuSPP />}
+          {activeMenu === "pendaftaran" && <MenuPendaftaran />}
           {activeMenu === "cuti" && <MenuCuti />}
           {activeMenu === "pegawai" && <MenuPegawai />}
         </main>

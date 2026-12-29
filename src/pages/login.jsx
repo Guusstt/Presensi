@@ -846,6 +846,16 @@ export default function Login() {
               confirmPassword, setConfirmPassword, loading, showPassword, setShowPassword,
               handleKeyPress, message, setMessage, onSubmit: isSignUp ? signUp : signIn
             }}/>
+
+            <div className="pt-4 border-t border-gray-100 text-center">
+              <p className="text-sm text-gray-500 mb-2">Calon wali murid?</p>
+              <a
+                href="/daftar"
+                className="inline-flex items-center justify-center w-full px-4 py-3 rounded-xl border border-violet-200 text-violet-700 font-semibold text-sm hover:bg-violet-50 transition-colors"
+              >
+                Isi Form Pendaftaran Siswa Baru
+              </a>
+            </div>
           </div>
         </div>
       </div>
