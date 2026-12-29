@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { supabase } from "../supabase/client";
 import DatePicker from "../components/DatePicker";
 import { ACADEMIC_YEAR, SCHOOL_ADDRESS, SCHOOL_PHONES, INSTITUTIONS } from "../utils/biodataConfig";

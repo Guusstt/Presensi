@@ -2,6 +2,14 @@ export const ACADEMIC_YEAR = "2027/2028";
 export const SCHOOL_ADDRESS = "Jl. Raya Jepara - Bangsri Km. 4 Kedungcino Jepara";
 export const SCHOOL_PHONES = "Telp. 082 311 361 011 - 085 385 083 378";
 
+const rawFormDomain = import.meta.env.VITE_FORM_DOMAIN || "pendaftaran-bintang.vercel.app";
+export const FORM_DOMAIN = rawFormDomain
+  .replace(/^https?:\/\//, "")
+  .replace(/\/.*$/, "")
+  .trim()
+  .toLowerCase();
+export const FORM_URL = `https://${FORM_DOMAIN}`;
+
 export const INSTITUTIONS = {
   KB: {
     code: "KB",
