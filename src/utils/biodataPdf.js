@@ -227,6 +227,11 @@ function drawBiodata(doc, row, isFirst) {
     y += GAP;
   }
 
+  const proof = row.payment_proof_path ? `Terlampir (${safe(row.payment_proof_name) || "bukti pembayaran"})` : "Belum ada";
+  item(`${form.previous ? "13." : "12."}`, "Bukti Pembayaran");
+  field(doc, proof, VALUE, RIGHT, y);
+  y += GAP;
+
   section("B.", "IDENTITAS ORANG TUA / WALI");
 
   const parent = (no, title, prefix) => {

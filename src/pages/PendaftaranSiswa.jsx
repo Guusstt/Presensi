@@ -3,6 +3,16 @@ import { supabase } from "../supabase/client";
 import DatePicker from "../components/DatePicker";
 import { ACADEMIC_YEAR, SCHOOL_ADDRESS, SCHOOL_PHONES, INSTITUTIONS } from "../utils/biodataConfig";
 
+const PAYMENT_PROOF_BUCKET = "registration-proofs";
+const MAX_PAYMENT_PROOF_SIZE = 5 * 1024 * 1024;
+const ALLOWED_PAYMENT_PROOF_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "application/pdf",
+]);
+const ALLOWED_PAYMENT_PROOF_EXTS = new Set(["jpg", "jpeg", "png", "webp", "pdf"]);
+
 const RELIGIONS = ["Islam", "Kristen", "Katolik", "Hindu", "Buddha", "Konghucu"];
 const RELATIONSHIPS = ["Kandung", "Tiri", "Angkat", "Wali"];
 const FAMILY_STATUSES = ["Anak kandung", "Anak angkat", "Cucu", "Lainnya"];
@@ -61,12 +71,35 @@ function Section({ title, note, children }) {
 
 export default function PendaftaranSiswa() {
   const [form, setForm] = useState(initialForm);
+  const [paymentProof, setPaymentProof] = useState(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState({ type: "", text: "" });
 
   const inst = INSTITUTIONS[form.institution] || INSTITUTIONS.KB;
   const setField = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
   const fail = (text) => setMessage({ type: "error", text });
+
+  const getPaymentProofError = (file) => {
+    if (!file) return "Bukti pembayaran wajib diunggah.";
+    const ext = (file.name.split(".").pop() || "").toLowerCase();
+    const typeOk = ALLOWED_PAYMENT_PROOF_TYPES.has(file.type) || ALLOWED_PAYMENT_PROOF_EXTS.has(ext);
+    if (!typeOk) return "Format bukti pembayaran harus JPG, PNG, WebP, atau PDF.";
+    if (file.size > MAX_PAYMENT_PROOF_SIZE) return "Ukuran bukti pembayaran maksimal 5 MB.";
+    return "";
+  };
+
+  const handlePaymentProofChange = (e) => {
+    const file = e.target.files?.[0] || null;
+    e.target.value = "";
+    if (!file) return;
+    const err = getPaymentProofError(file);
+    if (err) {
+      setPaymentProof(null);
+      return fail(err);
+    }
+    setMessage((prev) => (prev.type === "error" ? { type: "", text: "" } : prev));
+    setPaymentProof(file);
+  };
 
   // Fungsi biasa (bukan komponen) agar fokus input tidak hilang saat mengetik
   const input = (key, label, { required, hint, wide, digits, ...props } = {}) => (
@@ -177,6 +210,14 @@ export default function PendaftaranSiswa() {
     for (const phone of [form.father_phone, form.mother_phone]) {
       if (phone.trim() && !/^[0-9+()\-\s]{8,20}$/.test(phone.trim())) return fail("Format nomor HP tidak valid.");
     }
+    const paymentProofError = getPaymentProofError(paymentProof);
+    if (paymentProofError) return fail(paymentProofError);
+
+    const ext = (paymentProof.name.split(".").pop() || "bin").toLowerCase();
+    const safeExt = ALLOWED_PAYMENT_PROOF_EXTS.has(ext) ? ext : "bin";
+    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+    const rand = (globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`).replace(/[^a-zA-Z0-9-]/g, "");
+    const proofPath = `${stamp}/${rand}.${safeExt}`;
 
     const payload = Object.fromEntries(
       Object.entries({
@@ -188,19 +229,34 @@ export default function PendaftaranSiswa() {
         rt: inst.hasChildRtRw ? form.rt : null,
         rw: inst.hasChildRtRw ? form.rw : null,
         address_line2: inst.hasChildRtRw ? form.address_line2 : null,
+        payment_proof_path: proofPath,
+        payment_proof_name: paymentProof.name,
       }).map(([k, v]) => [k, typeof v === "string" && !v.trim() ? null : v])
     );
 
     setLoading(true);
+    const { error: uploadError } = await supabase.storage
+      .from(PAYMENT_PROOF_BUCKET)
+      .upload(proofPath, paymentProof, { upsert: false, contentType: paymentProof.type || undefined });
+
+    if (uploadError) {
+      setLoading(false);
+      console.error(uploadError);
+      return fail("Gagal mengunggah bukti pembayaran. Coba lagi. Detail: " + uploadError.message);
+    }
+
     const { error } = await supabase.from("student_registrations").insert([payload]);
     setLoading(false);
 
     if (error) {
       console.error(error);
+      // bersihkan file yang sudah terupload agar tidak jadi yatim
+      await supabase.storage.from(PAYMENT_PROOF_BUCKET).remove([proofPath]).catch(() => {});
       return fail("Pendaftaran gagal dikirim. Coba lagi atau hubungi sekolah. Detail: " + error.message);
     }
     setMessage({ type: "success", text: "Biodata berhasil dikirim. Terima kasih, data akan ditinjau oleh admin sekolah." });
     setForm({ ...initialForm, institution: form.institution });
+    setPaymentProof(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -288,6 +344,37 @@ export default function PendaftaranSiswa() {
           <Section title="Tanda tangan">
             {input("signature_name", "Nama orang tua penanda tangan")}
             {input("signature_date", "Tanggal pengisian", { type: "date" })}
+          </Section>
+
+          <Section title="Bukti pembayaran" note="Wajib. Unggah bukti transfer/pembayaran pendaftaran.">
+            <Field label="File bukti pembayaran" required wide group hint="Format JPG, PNG, WebP, atau PDF. Maksimal 5 MB.">
+              <div className="space-y-3">
+                <input
+                  id="payment_proof"
+                  name="payment_proof"
+                  type="file"
+                  required={!paymentProof}
+                  accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
+                  onChange={handlePaymentProofChange}
+                  className="block w-full text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-4 file:py-2.5 file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
+                />
+                {paymentProof && (
+                  <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-slate-800">{paymentProof.name}</p>
+                      <p className="text-xs text-slate-500">{(paymentProof.size / 1024 / 1024).toFixed(2)} MB</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentProof(null)}
+                      className="shrink-0 text-sm font-semibold text-red-600 hover:text-red-700"
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                )}
+              </div>
+            </Field>
           </Section>
 
           {message.type === "error" && alert}

@@ -13,10 +13,14 @@ import {
   X,
   FileText,
   Users,
+  Receipt,
+  ExternalLink,
 } from "lucide-react";
 import { supabase } from "../../supabase/client";
 import { INSTITUTIONS, PARENT_FIELDS } from "../../utils/biodataConfig";
 import { downloadAllBiodataPDF, downloadBiodataPDF } from "../../utils/biodataPdf";
+
+const PAYMENT_PROOF_BUCKET = "registration-proofs";
 
 const formatDate = (v) =>
   v
@@ -72,11 +76,45 @@ function ParentDetail({ title, row, prefix }) {
 }
 
 function DetailModal({ row, onClose }) {
+  const [proofUrl, setProofUrl] = useState("");
+  const [proofLoading, setProofLoading] = useState(false);
+  const [proofError, setProofError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    const loadProof = async () => {
+      if (!row?.payment_proof_path) {
+        setProofUrl("");
+        setProofError("");
+        return;
+      }
+      setProofLoading(true);
+      setProofError("");
+      const { data, error } = await supabase.storage
+        .from(PAYMENT_PROOF_BUCKET)
+        .createSignedUrl(row.payment_proof_path, 60 * 60);
+      if (!active) return;
+      if (error) {
+        console.error(error);
+        setProofUrl("");
+        setProofError("Gagal memuat bukti pembayaran.");
+      } else {
+        setProofUrl(data?.signedUrl || "");
+      }
+      setProofLoading(false);
+    };
+    loadProof();
+    return () => {
+      active = false;
+    };
+  }, [row?.payment_proof_path]);
+
   if (!row) return null;
   const inst = INSTITUTIONS[row.institution] || INSTITUTIONS.KB;
   const birth = [row.birth_place, formatDate(row.birth_date)].filter((v) => v && v !== "-").join(", ");
   const familyStatus =
     row.family_status === "Lainnya" ? row.family_status_other || "Lainnya" : row.family_status;
+  const isImageProof = /\.(jpg|jpeg|png|webp)$/i.test(row.payment_proof_name || row.payment_proof_path || "");
 
   return (
     <ModalPortal onClose={onClose}>
@@ -143,6 +181,44 @@ function DetailModal({ row, onClose }) {
           <div className="border border-gray-100 rounded-xl px-4 py-2">
             <DetailRow label="Nama penandatangan" value={row.signature_name} />
             <DetailRow label="Tanggal tanda tangan" value={formatDate(row.signature_date) || formatDate(row.created_at)} />
+          </div>
+
+          <div>
+            <h4 className="text-xs font-extrabold text-violet-600 uppercase tracking-widest mb-2">
+              Bukti Pembayaran
+            </h4>
+            <div className="border border-gray-100 rounded-xl px-4 py-3">
+              <DetailRow label="Nama file" value={row.payment_proof_name} />
+              {!row.payment_proof_path ? (
+                <p className="text-sm text-gray-500 py-2">Belum ada bukti pembayaran.</p>
+              ) : proofLoading ? (
+                <p className="text-sm text-gray-500 py-2">Memuat bukti pembayaran...</p>
+              ) : proofError ? (
+                <p className="text-sm text-red-600 py-2">{proofError}</p>
+              ) : (
+                <div className="mt-3 space-y-3">
+                  {isImageProof && proofUrl && (
+                    <a href={proofUrl} target="_blank" rel="noreferrer" className="block">
+                      <img
+                        src={proofUrl}
+                        alt="Bukti pembayaran"
+                        className="max-h-72 rounded-lg border border-gray-200 object-contain bg-gray-50"
+                      />
+                    </a>
+                  )}
+                  {proofUrl && (
+                    <a
+                      href={proofUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-50 text-amber-800 text-sm font-semibold hover:bg-amber-100"
+                    >
+                      <ExternalLink className="w-4 h-4" /> Lihat / Unduh Bukti
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -392,6 +468,18 @@ export default function MenuPendaftaran() {
                             })
                           : "-"}
                       </p>
+                      <div className="mt-2">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
+                            r.payment_proof_path
+                              ? "bg-amber-50 text-amber-800 border border-amber-100"
+                              : "bg-gray-100 text-gray-500 border border-gray-200"
+                          }`}
+                        >
+                          <Receipt className="w-3.5 h-3.5" />
+                          {r.payment_proof_path ? "Bukti pembayaran ada" : "Bukti pembayaran belum ada"}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
